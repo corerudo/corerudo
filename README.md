@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🐉 corerudo
+# 🐇 corerudo
 
 <br>
 
@@ -15,7 +15,7 @@ bwa • bwa • bwa
 <br>
 
 <a href="https://t.me/jaxbastard"><img src="https://img.shields.io/badge/Telegram-9745F5?style=for-the-badge&logo=telegram&logoColor=white"></a>
-<a href="https://links.larten.ru"><img src="https://img.shields.io/badge/Links-9F4BFF?style=for-the-badge&logo=link&logoColor=white"></a>
+<a href="https://jaxbastard.space"><img src="https://img.shields.io/badge/Site-9F4BFF?style=for-the-badge&logo=link&logoColor=white"></a>
 
 <br><br>
 
