@@ -1,6 +1,5 @@
 name: Notify
 
-# Сгенерировано конструктором на сайте jaxnotifierbot
 on:
   branch_protection_rule:
   check_run:
@@ -40,7 +39,6 @@ on:
     types: [started]
   workflow_dispatch:
   workflow_call:
-
 
 jobs:
   notify:
@@ -282,7 +280,14 @@ jobs:
             workflow_dispatch)
               TITLE="${ACTOR}"
               ;;
-          *)
+            workflow_run)
+              WORKFLOW_NAME="$(event_value '.workflow_run.name // "GitHub Actions workflow"')"
+              WORKFLOW_STATUS="$(event_value '.workflow_run.conclusion // .workflow_run.status')"
+              TITLE="$WORKFLOW_NAME${WORKFLOW_STATUS:+ — $WORKFLOW_STATUS}"
+              BODY="$(event_value '.workflow_run.head_commit.message')"
+              LINK="$(event_value '.workflow_run.html_url')"
+              ;;
+            *)
               fail "Unsupported GitHub Actions event: ${EVENT_NAME}. No notification was sent."
               ;;
           esac
@@ -290,10 +295,6 @@ jobs:
           TITLE="${TITLE:0:800}"
           BODY="${BODY:0:5000}"
           [[ -n "$TITLE" ]] || TITLE="$EVENT_NAME"
-
-          if [[ ! "$LINK" =~ ^https://github\.com(/|$) || "$LINK" =~ [[:space:]\\\"\'\<\>] || ${#LINK} -gt 500 ]]; then
-            LINK="$REPO_URL"
-          fi
 
           # Derive REPO in owner@id/repo@id format from GitHub OIDC token sub claim.
           # sub example: "repo:heavenTreatment@252380890/Obhod@1473550296:ref:refs/heads/main"
@@ -326,6 +327,10 @@ jobs:
           REPO="${REPO%%:ref:*}"
           [[ "$REPO" =~ ^[A-Za-z0-9._-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$ ]] || fail "Invalid REPO format from OIDC sub: $REPO"
           REPO_URL="https://github.com/${REPO%@*}"
+
+          if [[ ! "$LINK" =~ ^https://github\.com(/|$) || "$LINK" =~ [[:space:]\\\"\'\<\>] || ${#LINK} -gt 500 ]]; then
+            LINK="$REPO_URL"
+          fi
 
           DELIVERY_ID="${REPOSITORY_ID}:${RUN_ID}:${RUN_ATTEMPT}:${EVENT_NAME}:${EVENT_ACTION:-}"
           PAYLOAD="$(jq -cn \
