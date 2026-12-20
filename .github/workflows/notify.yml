@@ -80,6 +80,12 @@ jobs:
             exit 1
           }
 
+          response_summary() {
+            local body
+            body="$(tr '\r\n' '  ' < "$RESPONSE_FILE" | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//' | cut -c1-500)"
+            printf '%s' "${body:-<empty response body>}"
+          }
+
           for tool in curl jq sed tr awk sleep mktemp wc; do
             command -v "$tool" >/dev/null 2>&1 || fail "Required tool is missing: $tool"
           done
@@ -291,8 +297,6 @@ jobs:
           BODY="${BODY:0:5000}"
           [[ -n "$TITLE" ]] || TITLE="$EVENT_NAME"
 
-          # Derive REPO in owner@id/repo@id format from GitHub OIDC token sub claim.
-          # sub example: "repo:heavenTreatment@252380890/Obhod@1473550296:ref:refs/heads/main"
           [[ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]] || fail "GitHub OIDC request URL is unavailable; ensure id-token: write is granted."
           [[ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]] || fail "GitHub OIDC request token is unavailable; ensure id-token: write is granted."
           [[ "$ACTIONS_ID_TOKEN_REQUEST_URL" == https://* ]] || fail "GitHub OIDC request URL must use HTTPS."
@@ -311,7 +315,6 @@ jobs:
             || fail "GitHub returned an invalid OIDC JWT."
           printf '::add-mask::%s\n' "$OIDC_TOKEN"
 
-          # Extract owner@id/repo@id from OIDC sub claim
           CLAIMS_PAYLOAD="$(cut -d. -f2 <<< "$OIDC_TOKEN" | tr '_-' '/+')"
           while (( ${#CLAIMS_PAYLOAD} % 4 )); do CLAIMS_PAYLOAD+="="; done
           OIDC_SUB="$(base64 -d <<< "$CLAIMS_PAYLOAD" 2>/dev/null | jq -r '.sub // empty')" \
@@ -319,9 +322,8 @@ jobs:
           [[ -n "$OIDC_SUB" ]] || fail "OIDC token has no sub claim."
           [[ "$OIDC_SUB" =~ ^repo: ]] || fail "OIDC sub claim is not in repo:... format."
           REPO="${OIDC_SUB#repo:}"
-          REPO="${REPO%%:ref:*}"
+          REPO="${REPO%%:*}"
           [[ "$REPO" =~ ^[A-Za-z0-9._-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$ ]] || fail "Invalid REPO format from OIDC sub: $REPO"
-          # Strip @id from both owner and repo parts to get clean owner/repo for URLs.
           OWNER_PART="${REPO%%/*}"
           OWNER_CLEAN="${OWNER_PART%@*}"
           REPO_PART="${REPO#*/}"
@@ -333,6 +335,7 @@ jobs:
           fi
 
           DELIVERY_ID="${REPOSITORY_ID}:${RUN_ID}:${RUN_ATTEMPT}:${EVENT_NAME}:${EVENT_ACTION:-}"
+          echo "Sending notification: repository=${REPO} repository_id=${REPOSITORY_ID} event=${EVENT_NAME} action=${EVENT_ACTION:-<none>} actor=${ACTOR} run=${RUN_ID}/${RUN_ATTEMPT} delivery_id=${DELIVERY_ID}"
           PAYLOAD="$(jq -cn \
             --arg repository "$REPO" \
             --arg repository_id "$REPOSITORY_ID" \
@@ -374,7 +377,7 @@ jobs:
                 echo "Notification accepted by JaxNotifier (HTTP ${HTTP_CODE})."
                 exit 0
               fi
-              fail "Webhook returned HTTP ${HTTP_CODE} but did not confirm acceptance."
+              fail "Webhook returned HTTP ${HTTP_CODE} but did not confirm acceptance. Response: $(response_summary)"
             fi
 
             RETRYABLE=false
@@ -386,12 +389,12 @@ jobs:
             elif [[ "$HTTP_CODE" =~ ^(408|425|429|5[0-9]{2})$ ]]; then
               RETRYABLE=true
             else
-              fail "Webhook rejected the notification (HTTP ${HTTP_CODE})."
+              fail "Webhook rejected the notification (HTTP ${HTTP_CODE}). Response: $(response_summary)"
             fi
 
             if [[ "$RETRYABLE" == true ]]; then
               if (( attempt == 4 )); then
-                fail "Webhook delivery failed after ${attempt} attempts (HTTP ${HTTP_CODE:-network error}, curl ${CURL_EXIT})."
+                fail "Webhook delivery failed after ${attempt} attempts (HTTP ${HTTP_CODE:-network error}, curl ${CURL_EXIT}). Response: $(response_summary)"
               fi
               RETRY_AFTER="$(awk 'tolower($1) == "retry-after:" { gsub(/\r/, "", $2); if ($2 ~ /^[0-9]+$/) { print $2; exit } }' "$HEADERS_FILE")"
               if [[ "$RETRY_AFTER" =~ ^[0-9]+$ ]] && (( RETRY_AFTER >= 1 && RETRY_AFTER <= 30 )); then
@@ -399,7 +402,7 @@ jobs:
               else
                 DELAY=$((attempt * 2))
               fi
-              echo "Temporary webhook failure (attempt ${attempt}/4); retrying in ${DELAY}s."
+              echo "Temporary webhook failure (attempt ${attempt}/4, HTTP ${HTTP_CODE:-none}, curl ${CURL_EXIT}); response: $(response_summary); retrying in ${DELAY}s."
               sleep "$DELAY"
             fi
           done
