@@ -1,5 +1,6 @@
 name: Notify
 
+# Сгенерировано конструктором на сайте jaxnotifierbot
 on:
   branch_protection_rule:
   check_run:
@@ -39,6 +40,7 @@ on:
     types: [started]
   workflow_dispatch:
   workflow_call:
+
 
 jobs:
   notify:
@@ -280,14 +282,7 @@ jobs:
             workflow_dispatch)
               TITLE="${ACTOR}"
               ;;
-            workflow_run)
-              WORKFLOW_NAME="$(event_value '.workflow_run.name // "GitHub Actions workflow"')"
-              WORKFLOW_STATUS="$(event_value '.workflow_run.conclusion // .workflow_run.status')"
-              TITLE="$WORKFLOW_NAME${WORKFLOW_STATUS:+ — $WORKFLOW_STATUS}"
-              BODY="$(event_value '.workflow_run.head_commit.message')"
-              LINK="$(event_value '.workflow_run.html_url')"
-              ;;
-            *)
+          *)
               fail "Unsupported GitHub Actions event: ${EVENT_NAME}. No notification was sent."
               ;;
           esac
@@ -326,7 +321,12 @@ jobs:
           REPO="${OIDC_SUB#repo:}"
           REPO="${REPO%%:ref:*}"
           [[ "$REPO" =~ ^[A-Za-z0-9._-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$ ]] || fail "Invalid REPO format from OIDC sub: $REPO"
-          REPO_URL="https://github.com/${REPO%@*}"
+          # Strip @id from both owner and repo parts to get clean owner/repo for URLs.
+          OWNER_PART="${REPO%%/*}"
+          OWNER_CLEAN="${OWNER_PART%@*}"
+          REPO_PART="${REPO#*/}"
+          REPO_CLEAN="${REPO_PART%@*}"
+          REPO_URL="https://github.com/${OWNER_CLEAN}/${REPO_CLEAN}"
 
           if [[ ! "$LINK" =~ ^https://github\.com(/|$) || "$LINK" =~ [[:space:]\\\"\'\<\>] || ${#LINK} -gt 500 ]]; then
             LINK="$REPO_URL"
