@@ -373,7 +373,7 @@ jobs:
             fi
 
             if (( CURL_EXIT == 0 )) && [[ "$HTTP_CODE" =~ ^2[0-9]{2}$ ]]; then
-              if jq -e 'type == "object" and .accepted == true' "$RESPONSE_FILE" >/dev/null 2>&1; then
+              if jq -e 'type == "object" and .accepted == true and ((.notifications_queued // 0) | tonumber) > 0' "$RESPONSE_FILE" >/dev/null 2>&1; then
                 echo "Notification accepted by JaxNotifier (HTTP ${HTTP_CODE})."
                 exit 0
               fi
